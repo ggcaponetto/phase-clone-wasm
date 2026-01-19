@@ -215,46 +215,29 @@
         <input type="file" id="audioFile" accept="audio/*" />
 
         <button id="startBtn" class="btn">🎧 Start Playback</button>
+        <button id="gyroBtn" class="btn">📱 Enable Gyroscope</button>
         <button id="resetBtn" class="btn danger">↻ Reset</button>
-
-        <div style="margin: 20px 0">
-          <label style="display: block; margin-bottom: 10px; font-weight: bold">
-            🎚️ Pitch / Speed Control
-          </label>
-          <input
-            type="range"
-            id="speedSlider"
-            min="0"
-            max="200"
-            value="100"
-            style="
-              width: 100%;
-              height: 8px;
-              border-radius: 5px;
-              background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
-              outline: none;
-              cursor: pointer;
-            "
-          />
-          <div
-            style="
-              display: flex;
-              justify-content: space-between;
-              margin-top: 5px;
-              font-size: 12px;
-              color: #888;
-            "
-          >
-            <span>-2x</span>
-            <span>0x</span>
-            <span>2x</span>
-          </div>
-        </div>
 
         <div class="info-box">
           <div class="info-row">
             <span class="info-label">Speed:</span>
-            <span class="info-value" id="speedValue">0.00x</span>
+            <span class="info-value" id="speedValue">1.00x</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Phone Rotation:</span>
+            <span class="info-value" id="tiltValue">0.0°</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Alpha (Z):</span>
+            <span class="info-value" id="alphaValue">N/A</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Beta (X):</span>
+            <span class="info-value" id="betaValue">N/A</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Gamma (Y):</span>
+            <span class="info-value" id="gammaValue">N/A</span>
           </div>
           <div class="info-row">
             <span class="info-label">Position:</span>
@@ -280,14 +263,21 @@
       let scriptNode;
       let isPlaying = false;
       let vinylRotation = 0;
-      let currentSpeed = 0.0; // Start at 0x (center of slider)
+      let currentSpeed = 1.0; // Start at 1x (normal 33 RPM)
+      let gyroEnabled = false;
+      let lastGyroTime = 0;
+      let lastAlpha = null;
+      let lastAlphaTime = null;
 
       const statusEl = document.getElementById("status");
       const positionValueEl = document.getElementById("positionValue");
       const latencyValueEl = document.getElementById("latencyValue");
       const speedValueEl = document.getElementById("speedValue");
+      const tiltValueEl = document.getElementById("tiltValue");
+      const alphaValueEl = document.getElementById("alphaValue");
+      const betaValueEl = document.getElementById("betaValue");
+      const gammaValueEl = document.getElementById("gammaValue");
       const vinylEl = document.getElementById("vinyl");
-      const speedSlider = document.getElementById("speedSlider");
 
       function setStatus(message, type = "") {
         statusEl.textContent = message;
@@ -439,15 +429,168 @@
       }
 
       // Speed slider control
-      speedSlider.addEventListener("input", (e) => {
-        // Map 0-200 to -2.0 to 2.0x
-        currentSpeed = (parseFloat(e.target.value) - 100) / 50.0;
-        speedValueEl.textContent = `${currentSpeed.toFixed(2)}x`;
+      // Gyroscope control
+      document.getElementById("gyroBtn").addEventListener("click", async () => {
+        console.log("Gyroscope button clicked!");
 
-        if (scratchEngine) {
-          scratchEngine.set_speed(currentSpeed);
+        if (gyroEnabled) {
+          gyroEnabled = false;
+          document.getElementById("gyroBtn").textContent =
+            "📱 Enable Gyroscope";
+          window.removeEventListener("deviceorientation", handleGyro);
+          setStatus("Gyroscope disabled");
+          // Return to normal speed
+          currentSpeed = 1.0;
+          if (scratchEngine) {
+            scratchEngine.set_speed(currentSpeed);
+          }
+          speedValueEl.textContent = "1.00x";
+          tiltValueEl.textContent = "0.0°";
+          alphaValueEl.textContent = "N/A";
+          betaValueEl.textContent = "N/A";
+          gammaValueEl.textContent = "N/A";
+          // Reset tracking variables
+          lastAlpha = null;
+          lastAlphaTime = null;
+          return;
         }
+
+        console.log("Checking for DeviceOrientationEvent...");
+
+        // Check for device orientation support
+        if (typeof DeviceOrientationEvent === "undefined") {
+          console.error("DeviceOrientationEvent is undefined");
+          setStatus("Gyroscope not supported on this device", "error");
+          return;
+        }
+
+        console.log("DeviceOrientationEvent is supported");
+
+        // iOS 13+ requires permission
+        if (typeof DeviceOrientationEvent.requestPermission === "function") {
+          console.log("iOS - requesting permission...");
+          try {
+            setStatus("Requesting gyroscope permission...");
+            const permission = await DeviceOrientationEvent.requestPermission();
+            console.log("Permission result:", permission);
+            if (permission !== "granted") {
+              setStatus("Gyroscope permission denied", "error");
+              return;
+            }
+          } catch (error) {
+            console.error("Permission error:", error);
+            setStatus(`Permission error: ${error.message}`, "error");
+            return;
+          }
+        } else {
+          console.log("No permission needed (Android/Desktop)");
+        }
+
+        console.log("Testing for gyroscope data...");
+
+        // Test if gyroscope data is available
+        let didReceiveEvent = false;
+        const testHandler = (e) => {
+          console.log("Received orientation event:", e.alpha, e.beta, e.gamma);
+          if (e.alpha !== null || e.beta !== null || e.gamma !== null) {
+            didReceiveEvent = true;
+          }
+        };
+
+        window.addEventListener("deviceorientation", testHandler);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        window.removeEventListener("deviceorientation", testHandler);
+
+        console.log("Did receive event:", didReceiveEvent);
+
+        if (!didReceiveEvent) {
+          setStatus(
+            "No gyroscope data available. Make sure you're using HTTPS and have granted sensor permissions.",
+            "error",
+          );
+          return;
+        }
+
+        console.log("Enabling gyroscope!");
+        window.addEventListener("deviceorientation", handleGyro);
+        gyroEnabled = true;
+        // Reset tracking variables
+        lastAlpha = null;
+        lastAlphaTime = null;
+        document.getElementById("gyroBtn").textContent = "📱 Disable Gyroscope";
+        setStatus(
+          "Gyroscope enabled - rotate phone flat to control speed!",
+          "active",
+        );
       });
+
+      function handleGyro(event) {
+        if (!gyroEnabled || !scratchEngine) return;
+
+        const now = Date.now();
+        if (now - lastGyroTime < 16) return; // ~60fps throttle
+        lastGyroTime = now;
+
+        // Get all orientation values
+        let alpha = event.alpha; // Z-axis rotation (compass): 0-360
+        let beta = event.beta; // X-axis tilt (front-back): -180 to 180
+        let gamma = event.gamma; // Y-axis tilt (left-right): -90 to 90
+
+        // Display raw values for debugging
+        alphaValueEl.textContent =
+          alpha !== null ? `${alpha.toFixed(1)}°` : "N/A";
+        betaValueEl.textContent = beta !== null ? `${beta.toFixed(1)}°` : "N/A";
+        gammaValueEl.textContent =
+          gamma !== null ? `${gamma.toFixed(1)}°` : "N/A";
+
+        if (alpha === null) return;
+
+        // Use alpha for rotation (like a vinyl on a turntable)
+        // Alpha goes 0-360 where:
+        // 0/360 = North (12 o'clock)
+        // 90 = East (3 o'clock)
+        // 180 = South (6 o'clock)
+        // 270 = West (9 o'clock)
+
+        // Display phone rotation position
+        tiltValueEl.textContent = `${alpha.toFixed(1)}°`;
+
+        // Calculate rotation velocity (RPM)
+        if (lastAlpha !== null && lastAlphaTime !== null) {
+          const deltaTime = (now - lastAlphaTime) / 1000; // seconds
+          if (deltaTime > 0) {
+            let deltaAlpha = alpha - lastAlpha;
+
+            // Handle wraparound (360° -> 0° or 0° -> 360°)
+            if (deltaAlpha > 180) {
+              deltaAlpha -= 360;
+            } else if (deltaAlpha < -180) {
+              deltaAlpha += 360;
+            }
+
+            // Calculate degrees per second
+            const degreesPerSecond = deltaAlpha / deltaTime;
+
+            // Convert to RPM: (degrees/sec) * (60 sec/min) / (360 degrees/rotation)
+            const rpm = (degreesPerSecond * 60) / 360;
+
+            // Map RPM to playback speed
+            // 33 RPM = 1.0x playback
+            // Linear scaling: speed = rpm / 33
+            currentSpeed = rpm / 33.0;
+
+            // Clamp speed to reasonable range (-4x to 4x)
+            currentSpeed = Math.max(-4.0, Math.min(4.0, currentSpeed));
+
+            scratchEngine.set_speed(currentSpeed);
+            speedValueEl.textContent = `${currentSpeed.toFixed(2)}x (${rpm.toFixed(1)} RPM)`;
+          }
+        }
+
+        // Store current values for next iteration
+        lastAlpha = alpha;
+        lastAlphaTime = now;
+      }
 
       document.getElementById("resetBtn").addEventListener("click", () => {
         if (scratchEngine) {
