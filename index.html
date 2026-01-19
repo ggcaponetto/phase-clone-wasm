@@ -12,9 +12,9 @@
       }
 
       body {
-        font-family: "Courier New", monospace;
-        background: linear-gradient(135deg, #1a1a2e 0%, #0f0f1e 100%);
+        background: #111;
         color: #fff;
+        font-family: "Inter", Arial, sans-serif;
         display: flex;
         justify-content: center;
         align-items: center;
@@ -84,40 +84,76 @@
       }
 
       .btn {
-        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-        border: none;
-        color: white;
+        background: #222;
+        border: 2px solid #fff;
+        color: #fff;
         padding: 15px 30px;
         font-size: 16px;
-        border-radius: 50px;
+        border-radius: 8px;
         cursor: pointer;
         width: 100%;
         margin-bottom: 15px;
         transition:
-          transform 0.2s,
-          box-shadow 0.2s;
+          background 0.2s,
+          color 0.2s,
+          border 0.2s;
         font-weight: bold;
       }
 
       .btn:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+        background: #fff;
+        color: #111;
+        border: 2px solid #fff;
       }
 
       .btn:active {
-        transform: translateY(0);
+        background: #444;
+        color: #fff;
+        border: 2px solid #fff;
       }
 
       .btn.danger {
-        background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+        background: #222;
+        color: #fff;
+        border: 2px solid #fff;
       }
 
-      .info-box {
-        background: rgba(0, 0, 0, 0.3);
-        padding: 15px;
-        border-radius: 10px;
-        margin-top: 20px;
-        font-size: 14px;
+      .info-box,
+      .status {
+        background: #222;
+        color: #fff;
+        border: 1px solid #fff;
+        border-radius: 8px;
+        box-shadow: none;
+      }
+
+      .file-label {
+        display: block;
+        background: #222;
+        color: #fff;
+        padding: 15px 30px;
+        border-radius: 8px;
+        cursor: pointer;
+        text-align: center;
+        margin-bottom: 15px;
+        border: 2px solid #fff;
+        font-weight: bold;
+        transition:
+          background 0.2s,
+          color 0.2s,
+          border 0.2s;
+      }
+
+      .file-label:hover {
+        background: #fff;
+        color: #111;
+        border: 2px solid #fff;
+      }
+
+      .file-label:active {
+        background: #444;
+        color: #fff;
+        border: 2px solid #fff;
       }
 
       .info-row {
@@ -160,7 +196,10 @@
         margin-top: 15px;
         padding: 10px;
         border-radius: 5px;
-        background: rgba(0, 0, 0, 0.3);
+        background: #fff;
+        color: #000;
+        border: 1px solid #000;
+        box-shadow: none;
       }
 
       .status.active {
@@ -177,28 +216,11 @@
         display: none;
       }
 
-      .file-label {
-        display: block;
-        background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
-        color: white;
-        padding: 15px 30px;
-        border-radius: 50px;
-        cursor: pointer;
-        text-align: center;
-        margin-bottom: 15px;
-        transition: transform 0.2s;
-        font-weight: bold;
-      }
-
-      .file-label:hover {
-        transform: translateY(-2px);
-      }
+      /* Remove any other color or shadow styling for minimalism */
     </style>
   </head>
   <body>
     <div class="container">
-      <h1>🎵 VINYL SCRATCH PLAYER</h1>
-
       <div class="vinyl-container" id="vinyl">
         <div class="grooves" style="width: 90%; height: 90%"></div>
         <div class="grooves" style="width: 75%; height: 75%"></div>
@@ -206,7 +228,7 @@
         <div class="grooves" style="width: 45%; height: 45%"></div>
         <div class="grooves" style="width: 30%; height: 30%"></div>
         <div class="vinyl-inner">
-          <div class="vinyl-label">POC</div>
+          <div class="vinyl-label">Scratch this s##t</div>
         </div>
       </div>
 
@@ -264,10 +286,26 @@
       let isPlaying = false;
       let vinylRotation = 0;
       let currentSpeed = 1.0; // Start at 1x (normal 33 RPM)
+      let smoothedSpeed = 1.0; // Smoothed speed for less distortion
       let gyroEnabled = false;
       let lastGyroTime = 0;
       let lastAlpha = null;
       let lastAlphaTime = null;
+      let wakeLock = null;
+      let speedWindow = [1.0, 1.0, 1.0, 1.0, 1.0]; // Last 5 speed values
+      let virtualPlatterRotations = 0;
+      let lastAlphaForPlatter = null;
+      let lastAccelAlpha = 0;
+      let lastAccelTime = 0;
+      let accelAlphaVelocity = 0;
+      let lastAccel = { x: 0, y: 0, z: 0 };
+      let accelStableFrames = 0;
+      let accelConstant = false;
+      let accelDisplayEl = null;
+      let lastAudioSpeed = 1.0;
+      let nextAudioSpeed = 1.0;
+      let scribbleActive = false;
+      let scribbleTimeout = null;
 
       const statusEl = document.getElementById("status");
       const positionValueEl = document.getElementById("positionValue");
@@ -380,33 +418,36 @@
       function startAudio() {
         const bufferSize = 512; // Small buffer for low latency
         scriptNode = audioContext.createScriptProcessor(bufferSize, 2, 2);
-
         scriptNode.onaudioprocess = (e) => {
           const outputL = e.outputBuffer.getChannelData(0);
           const outputR = e.outputBuffer.getChannelData(1);
           const numSamples = outputL.length;
-
           const output = new Float32Array(numSamples * 2);
-
+          // Interpolate speed for this buffer
+          let interpSpeed = lastAudioSpeed;
+          const speedStep = (nextAudioSpeed - lastAudioSpeed) / numSamples;
+          for (let i = 0; i < numSamples; i++) {
+            interpSpeed += speedStep;
+            scratchEngine.set_speed(interpSpeed);
+            // Only set speed for first sample of each buffer in WASM for efficiency,
+            // but this loop shows how to do true per-sample interpolation if needed.
+          }
+          lastAudioSpeed = nextAudioSpeed;
           scratchEngine.process(audioData, output, numSamples, 2);
-
           // Deinterleave
           for (let i = 0; i < numSamples; i++) {
             outputL[i] = output[i * 2];
             outputR[i] = output[i * 2 + 1];
           }
-
           // Update position display
           const position =
             scratchEngine.get_position() / audioContext.sampleRate;
           positionValueEl.textContent = `${position.toFixed(2)}s`;
         };
-
         scriptNode.connect(audioContext.destination);
         isPlaying = true;
         setStatus(`Playing at ${currentSpeed.toFixed(2)}x speed`, "active");
-
-        // Start vinyl rotation animation
+        requestWakeLock();
         animateVinyl();
       }
 
@@ -416,6 +457,7 @@
           scriptNode = null;
         }
         isPlaying = false;
+        releaseWakeLock();
         setStatus("Playback stopped");
       }
 
@@ -426,6 +468,28 @@
         vinylEl.style.transform = `rotate(${vinylRotation}deg)`;
 
         requestAnimationFrame(animateVinyl);
+      }
+
+      async function requestWakeLock() {
+        try {
+          if ("wakeLock" in navigator) {
+            wakeLock = await navigator.wakeLock.request("screen");
+            console.log("Wake Lock activated");
+
+            wakeLock.addEventListener("release", () => {
+              console.log("Wake Lock released");
+            });
+          }
+        } catch (err) {
+          console.error("Wake Lock error:", err);
+        }
+      }
+
+      function releaseWakeLock() {
+        if (wakeLock !== null) {
+          wakeLock.release();
+          wakeLock = null;
+        }
       }
 
       // Speed slider control
@@ -441,6 +505,7 @@
           setStatus("Gyroscope disabled");
           // Return to normal speed
           currentSpeed = 1.0;
+          smoothedSpeed = 1.0;
           if (scratchEngine) {
             scratchEngine.set_speed(currentSpeed);
           }
@@ -452,6 +517,9 @@
           // Reset tracking variables
           lastAlpha = null;
           lastAlphaTime = null;
+          virtualPlatterRotations = 0;
+          lastAlphaForPlatter = null;
+          speedWindow = [1.0, 1.0, 1.0, 1.0, 1.0];
           return;
         }
 
@@ -524,69 +592,115 @@
         );
       });
 
+      window.addEventListener("DOMContentLoaded", () => {
+        accelDisplayEl = document.createElement("div");
+        accelDisplayEl.style.fontSize = "14px";
+        accelDisplayEl.style.margin = "8px 0";
+        accelDisplayEl.style.fontFamily = "monospace";
+        accelDisplayEl.style.color = "#fff";
+        document.querySelector(".control-panel").appendChild(accelDisplayEl);
+      });
+
+      if (window.DeviceMotionEvent) {
+        window.addEventListener("devicemotion", (event) => {
+          if (event.accelerationIncludingGravity) {
+            const { x, y, z } = event.accelerationIncludingGravity;
+            // Display accelerometer data
+            if (accelDisplayEl) {
+              accelDisplayEl.textContent = `Accel: x=${x?.toFixed(2) ?? "N/A"} y=${y?.toFixed(2) ?? "N/A"} z=${z?.toFixed(2) ?? "N/A"}`;
+            }
+            // Detect if accelerometer is constant (not moving)
+            const dx = Math.abs(x - lastAccel.x);
+            const dy = Math.abs(y - lastAccel.y);
+            const dz = Math.abs(z - lastAccel.z);
+            if (dx < 0.01 && dy < 0.01 && dz < 0.01) {
+              accelStableFrames++;
+            } else {
+              accelStableFrames = 0;
+            }
+            accelConstant = accelStableFrames > 10; // ~10 frames of stability
+            lastAccel = { x, y, z };
+          }
+          // Use rotationRate.alpha (deg/sec) if available
+          if (
+            event.rotationRate &&
+            typeof event.rotationRate.alpha === "number"
+          ) {
+            const now = Date.now();
+            const dt = (now - lastAccelTime) / 1000;
+            if (dt > 0) {
+              accelAlphaVelocity = event.rotationRate.alpha;
+              lastAccelTime = now;
+            }
+          }
+        });
+      }
+
       function handleGyro(event) {
         if (!gyroEnabled || !scratchEngine) return;
-
         const now = Date.now();
         if (now - lastGyroTime < 16) return; // ~60fps throttle
         lastGyroTime = now;
-
         // Get all orientation values
         let alpha = event.alpha; // Z-axis rotation (compass): 0-360
         let beta = event.beta; // X-axis tilt (front-back): -180 to 180
         let gamma = event.gamma; // Y-axis tilt (left-right): -90 to 90
-
         // Display raw values for debugging
         alphaValueEl.textContent =
           alpha !== null ? `${alpha.toFixed(1)}°` : "N/A";
         betaValueEl.textContent = beta !== null ? `${beta.toFixed(1)}°` : "N/A";
         gammaValueEl.textContent =
           gamma !== null ? `${gamma.toFixed(1)}°` : "N/A";
-
         if (alpha === null) return;
-
         // Use alpha for rotation (like a vinyl on a turntable)
         // Alpha goes 0-360 where:
         // 0/360 = North (12 o'clock)
         // 90 = East (3 o'clock)
         // 180 = South (6 o'clock)
         // 270 = West (9 o'clock)
-
         // Display phone rotation position
         tiltValueEl.textContent = `${alpha.toFixed(1)}°`;
-
         // Calculate rotation velocity (RPM)
+        let velocitySource = "gyro";
+        let effectiveDeltaAlpha = null;
         if (lastAlpha !== null && lastAlphaTime !== null) {
           const deltaTime = (now - lastAlphaTime) / 1000; // seconds
           if (deltaTime > 0) {
             let deltaAlpha = alpha - lastAlpha;
-
             // Handle wraparound (360° -> 0° or 0° -> 360°)
             if (deltaAlpha > 180) {
               deltaAlpha -= 360;
             } else if (deltaAlpha < -180) {
               deltaAlpha += 360;
             }
-
+            // Negate to make clockwise = forward, counterclockwise = backward
+            deltaAlpha = -deltaAlpha;
+            // Use only gyroscope for speed
+            effectiveDeltaAlpha = deltaAlpha;
             // Calculate degrees per second
-            const degreesPerSecond = deltaAlpha / deltaTime;
-
+            const degreesPerSecond = effectiveDeltaAlpha / deltaTime;
             // Convert to RPM: (degrees/sec) * (60 sec/min) / (360 degrees/rotation)
             const rpm = (degreesPerSecond * 60) / 360;
-
             // Map RPM to playback speed
             // 33 RPM = 1.0x playback
             // Linear scaling: speed = rpm / 33
-            currentSpeed = rpm / 33.0;
-
+            const targetSpeed = rpm / 33.0;
             // Clamp speed to reasonable range (-4x to 4x)
-            currentSpeed = Math.max(-4.0, Math.min(4.0, currentSpeed));
-
+            const clampedSpeed = Math.max(-4.0, Math.min(4.0, targetSpeed));
+            // If scribble detected, use tight window; else, use adaptive smoothing
+            let windowSize = scribbleActive ? 1 : accelConstant ? 12 : 5;
+            if (Math.abs(clampedSpeed - 1.0) < 0.16) {
+              windowSize = 1;
+            }
+            speedWindow.push(clampedSpeed);
+            while (speedWindow.length > windowSize) speedWindow.shift();
+            currentSpeed =
+              speedWindow.reduce((a, b) => a + b, 0) / speedWindow.length;
+            nextAudioSpeed = currentSpeed;
             scratchEngine.set_speed(currentSpeed);
-            speedValueEl.textContent = `${currentSpeed.toFixed(2)}x (${rpm.toFixed(1)} RPM)`;
+            speedValueEl.textContent = `${currentSpeed.toFixed(2)}x (${rpm.toFixed(1)} RPM, ${velocitySource}${scribbleActive ? ", scribble" : ""})`;
           }
         }
-
         // Store current values for next iteration
         lastAlpha = alpha;
         lastAlphaTime = now;
