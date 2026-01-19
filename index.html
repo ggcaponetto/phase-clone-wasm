@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vinyl Scratch Player - POC</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: "Courier New", monospace;
+        background: linear-gradient(135deg, #1a1a2e 0%, #0f0f1e 100%);
+        color: #fff;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 100vh;
+        padding: 20px;
+      }
+
+      .container {
+        max-width: 600px;
+        width: 100%;
+      }
+
+      h1 {
+        text-align: center;
+        margin-bottom: 30px;
+        font-size: 2.5em;
+        background: linear-gradient(45deg, #f39c12, #e74c3c);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip: text;
+      }
+
+      .vinyl-container {
+        position: relative;
+        width: 400px;
+        height: 400px;
+        margin: 0 auto 30px;
+        background: radial-gradient(circle, #2c2c2c 0%, #1a1a1a 70%, #000 100%);
+        border-radius: 50%;
+        box-shadow: 0 10px 50px rgba(0, 0, 0, 0.5);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+      }
+
+      .vinyl-inner {
+        width: 100px;
+        height: 100px;
+        background: #f39c12;
+        border-radius: 50%;
+        position: relative;
+        box-shadow: inset 0 0 20px rgba(0, 0, 0, 0.5);
+      }
+
+      .vinyl-label {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        font-size: 12px;
+        font-weight: bold;
+        color: #000;
+      }
+
+      .grooves {
+        position: absolute;
+        border-radius: 50%;
+        border: 2px solid rgba(255, 255, 255, 0.1);
+      }
+
+      .control-panel {
+        background: rgba(255, 255, 255, 0.05);
+        border-radius: 15px;
+        padding: 30px;
+        backdrop-filter: blur(10px);
+        box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+      }
+
+      .btn {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        border: none;
+        color: white;
+        padding: 15px 30px;
+        font-size: 16px;
+        border-radius: 50px;
+        cursor: pointer;
+        width: 100%;
+        margin-bottom: 15px;
+        transition:
+          transform 0.2s,
+          box-shadow 0.2s;
+        font-weight: bold;
+      }
+
+      .btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 5px 20px rgba(102, 126, 234, 0.4);
+      }
+
+      .btn:active {
+        transform: translateY(0);
+      }
+
+      .btn.danger {
+        background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+      }
+
+      .info-box {
+        background: rgba(0, 0, 0, 0.3);
+        padding: 15px;
+        border-radius: 10px;
+        margin-top: 20px;
+        font-size: 14px;
+      }
+
+      .info-row {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 10px;
+      }
+
+      .info-label {
+        color: #888;
+      }
+
+      .info-value {
+        color: #f39c12;
+        font-weight: bold;
+      }
+
+      .gyro-indicator {
+        width: 100%;
+        height: 60px;
+        background: rgba(0, 0, 0, 0.3);
+        border-radius: 10px;
+        margin: 15px 0;
+        position: relative;
+        overflow: hidden;
+      }
+
+      .gyro-bar {
+        position: absolute;
+        left: 50%;
+        width: 4px;
+        height: 100%;
+        background: linear-gradient(180deg, #667eea 0%, #764ba2 100%);
+        transform: translateX(-50%);
+        transition: left 0.1s ease-out;
+      }
+
+      .status {
+        text-align: center;
+        margin-top: 15px;
+        padding: 10px;
+        border-radius: 5px;
+        background: rgba(0, 0, 0, 0.3);
+      }
+
+      .status.active {
+        background: rgba(46, 213, 115, 0.2);
+        color: #2ed573;
+      }
+
+      .status.error {
+        background: rgba(255, 71, 87, 0.2);
+        color: #ff4757;
+      }
+
+      input[type="file"] {
+        display: none;
+      }
+
+      .file-label {
+        display: block;
+        background: linear-gradient(135deg, #11998e 0%, #38ef7d 100%);
+        color: white;
+        padding: 15px 30px;
+        border-radius: 50px;
+        cursor: pointer;
+        text-align: center;
+        margin-bottom: 15px;
+        transition: transform 0.2s;
+        font-weight: bold;
+      }
+
+      .file-label:hover {
+        transform: translateY(-2px);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <h1>🎵 VINYL SCRATCH PLAYER</h1>
+
+      <div class="vinyl-container" id="vinyl">
+        <div class="grooves" style="width: 90%; height: 90%"></div>
+        <div class="grooves" style="width: 75%; height: 75%"></div>
+        <div class="grooves" style="width: 60%; height: 60%"></div>
+        <div class="grooves" style="width: 45%; height: 45%"></div>
+        <div class="grooves" style="width: 30%; height: 30%"></div>
+        <div class="vinyl-inner">
+          <div class="vinyl-label">POC</div>
+        </div>
+      </div>
+
+      <div class="control-panel">
+        <label for="audioFile" class="file-label">📁 Load Audio File</label>
+        <input type="file" id="audioFile" accept="audio/*" />
+
+        <button id="startBtn" class="btn">🎧 Start Playback</button>
+        <button id="resetBtn" class="btn danger">↻ Reset</button>
+
+        <div style="margin: 20px 0">
+          <label style="display: block; margin-bottom: 10px; font-weight: bold">
+            🎚️ Pitch / Speed Control
+          </label>
+          <input
+            type="range"
+            id="speedSlider"
+            min="0"
+            max="200"
+            value="100"
+            style="
+              width: 100%;
+              height: 8px;
+              border-radius: 5px;
+              background: linear-gradient(90deg, #667eea 0%, #764ba2 100%);
+              outline: none;
+              cursor: pointer;
+            "
+          />
+          <div
+            style="
+              display: flex;
+              justify-content: space-between;
+              margin-top: 5px;
+              font-size: 12px;
+              color: #888;
+            "
+          >
+            <span>-2x</span>
+            <span>0x</span>
+            <span>2x</span>
+          </div>
+        </div>
+
+        <div class="info-box">
+          <div class="info-row">
+            <span class="info-label">Speed:</span>
+            <span class="info-value" id="speedValue">0.00x</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Position:</span>
+            <span class="info-value" id="positionValue">0.0s</span>
+          </div>
+          <div class="info-row">
+            <span class="info-label">Latency:</span>
+            <span class="info-value" id="latencyValue">N/A</span>
+          </div>
+        </div>
+
+        <div class="status" id="status">Ready to load audio file</div>
+      </div>
+    </div>
+
+    <script type="module">
+      import init, { ScratchEngine } from "./pkg/scratch_player.js";
+
+      let audioContext;
+      let scratchEngine;
+      let audioBuffer;
+      let audioData;
+      let scriptNode;
+      let isPlaying = false;
+      let vinylRotation = 0;
+      let currentSpeed = 0.0; // Start at 0x (center of slider)
+
+      const statusEl = document.getElementById("status");
+      const positionValueEl = document.getElementById("positionValue");
+      const latencyValueEl = document.getElementById("latencyValue");
+      const speedValueEl = document.getElementById("speedValue");
+      const vinylEl = document.getElementById("vinyl");
+      const speedSlider = document.getElementById("speedSlider");
+
+      function setStatus(message, type = "") {
+        statusEl.textContent = message;
+        statusEl.className = `status ${type}`;
+      }
+
+      async function initWasm() {
+        try {
+          await init();
+          setStatus("WASM loaded successfully", "active");
+          return true;
+        } catch (error) {
+          setStatus(`WASM error: ${error.message}`, "error");
+          return false;
+        }
+      }
+
+      document
+        .getElementById("audioFile")
+        .addEventListener("change", async (e) => {
+          const file = e.target.files[0];
+          if (!file) return;
+
+          setStatus("Loading audio file...");
+
+          try {
+            const arrayBuffer = await file.arrayBuffer();
+            if (!audioContext) {
+              audioContext = new (
+                window.AudioContext || window.webkitAudioContext
+              )({
+                latencyHint: "interactive",
+                sampleRate: 48000,
+              });
+            }
+
+            audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+
+            // Extract audio data for WASM processing
+            const numChannels = audioBuffer.numberOfChannels;
+            const length = audioBuffer.length;
+            audioData = new Float32Array(length * numChannels);
+
+            for (let ch = 0; ch < numChannels; ch++) {
+              const channelData = audioBuffer.getChannelData(ch);
+              for (let i = 0; i < length; i++) {
+                audioData[i * numChannels + ch] = channelData[i];
+              }
+            }
+
+            setStatus(
+              `Audio loaded: ${file.name} (${audioBuffer.duration.toFixed(2)}s)`,
+              "active",
+            );
+            latencyValueEl.textContent = `${(audioContext.baseLatency * 1000).toFixed(2)}ms`;
+          } catch (error) {
+            setStatus(`Failed to load audio: ${error.message}`, "error");
+          }
+        });
+
+      document
+        .getElementById("startBtn")
+        .addEventListener("click", async () => {
+          if (!audioData) {
+            setStatus("Please load an audio file first", "error");
+            return;
+          }
+
+          if (isPlaying) {
+            stopAudio();
+            document.getElementById("startBtn").textContent =
+              "🎧 Start Audio Engine";
+            return;
+          }
+
+          if (!audioContext) {
+            audioContext = new (
+              window.AudioContext || window.webkitAudioContext
+            )({
+              latencyHint: "interactive",
+              sampleRate: 48000,
+            });
+          }
+
+          if (audioContext.state === "suspended") {
+            await audioContext.resume();
+          }
+
+          if (!scratchEngine) {
+            if (!(await initWasm())) return;
+            scratchEngine = new ScratchEngine(audioContext.sampleRate);
+            // Set initial speed from slider
+            scratchEngine.set_speed(currentSpeed);
+          }
+
+          startAudio();
+          document.getElementById("startBtn").textContent = "⏸ Stop Playback";
+        });
+
+      function startAudio() {
+        const bufferSize = 512; // Small buffer for low latency
+        scriptNode = audioContext.createScriptProcessor(bufferSize, 2, 2);
+
+        scriptNode.onaudioprocess = (e) => {
+          const outputL = e.outputBuffer.getChannelData(0);
+          const outputR = e.outputBuffer.getChannelData(1);
+          const numSamples = outputL.length;
+
+          const output = new Float32Array(numSamples * 2);
+
+          scratchEngine.process(audioData, output, numSamples, 2);
+
+          // Deinterleave
+          for (let i = 0; i < numSamples; i++) {
+            outputL[i] = output[i * 2];
+            outputR[i] = output[i * 2 + 1];
+          }
+
+          // Update position display
+          const position =
+            scratchEngine.get_position() / audioContext.sampleRate;
+          positionValueEl.textContent = `${position.toFixed(2)}s`;
+        };
+
+        scriptNode.connect(audioContext.destination);
+        isPlaying = true;
+        setStatus(`Playing at ${currentSpeed.toFixed(2)}x speed`, "active");
+
+        // Start vinyl rotation animation
+        animateVinyl();
+      }
+
+      function stopAudio() {
+        if (scriptNode) {
+          scriptNode.disconnect();
+          scriptNode = null;
+        }
+        isPlaying = false;
+        setStatus("Playback stopped");
+      }
+
+      function animateVinyl() {
+        if (!isPlaying) return;
+
+        vinylRotation += currentSpeed * 2;
+        vinylEl.style.transform = `rotate(${vinylRotation}deg)`;
+
+        requestAnimationFrame(animateVinyl);
+      }
+
+      // Speed slider control
+      speedSlider.addEventListener("input", (e) => {
+        // Map 0-200 to -2.0 to 2.0x
+        currentSpeed = (parseFloat(e.target.value) - 100) / 50.0;
+        speedValueEl.textContent = `${currentSpeed.toFixed(2)}x`;
+
+        if (scratchEngine) {
+          scratchEngine.set_speed(currentSpeed);
+        }
+      });
+
+      document.getElementById("resetBtn").addEventListener("click", () => {
+        if (scratchEngine) {
+          scratchEngine.reset();
+          scratchEngine.set_speed(currentSpeed);
+          positionValueEl.textContent = "0.0s";
+          vinylRotation = 0;
+          setStatus("Reset to beginning", "active");
+        }
+      });
+
+      // Initialize on load
+      initWasm();
+    </script>
+  </body>
+</html>

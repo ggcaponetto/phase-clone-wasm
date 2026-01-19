@@ -1,0 +1,19 @@
+{
+  "name": "scratch-player",
+  "version": "0.1.0",
+  "description": "Low-latency vinyl scratch player POC with gyroscope control",
+  "scripts": {
+    "build": "wasm-pack build --target web --out-dir pkg",
+    "serve": "npx http-server -p 8000 -c-1 -S -C cert.pem -K key.pem",
+    "dev": "npm run build && npm run serve"
+  },
+  "keywords": [
+    "audio",
+    "wasm",
+    "vinyl",
+    "scratch",
+    "gyroscope"
+  ],
+  "author": "",
+  "license": "MIT"
+}
